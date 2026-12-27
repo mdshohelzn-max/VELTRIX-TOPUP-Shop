@@ -56,9 +56,16 @@ function info(){$('vx-a').textContent='৳'+sel.price;if(!manual)return;var m=f.
  Array.prototype.forEach.call($('vx-tabs').children,function(b){b.className=b.dataset.m===m?'on':''})}
 document.addEventListener('click',function(e){var b=e.target.closest('.pk');if(!b)return;
  var m=b.closest('[data-view],main');sel={view:m.dataset.view||m.id,name:b.dataset.name,price:b.dataset.price,full:b.dataset.price,code:''};f.coupon.value='';
- bar.textContent='অর্ডার করুন: ৳'+sel.price;bar.hidden=false});
-window.addEventListener('hashchange',function(){bar.hidden=true;box.hidden=true});
+ label();bar.hidden=false});
+// guests see Login Now; signed-in customers see Continue to Pay (login state can change at any moment)
+function label(){if(!sel)return;var t=window.vxToken?'Continue to Pay: ৳'+sel.price:'Login Now';if(bar.textContent!==t)bar.textContent=t}
+var back=null;
+// after logging in, return to the product the customer was buying, with the package still selected
+setInterval(function(){label();if(!back||!window.vxToken)return;var h=back;back=null;
+ setTimeout(function(){if(location.hash!=='#account'&&location.hash!=='#login')return;location.hash=h;setTimeout(function(){bar.hidden=false;label()},100)},400)},300);
+window.addEventListener('hashchange',function(){if(location.hash!=='#login'&&location.hash!=='#account')back=null;bar.hidden=true;box.hidden=true});
 bar.onclick=function(){
+ if(!window.vxToken){back=location.hash;bar.hidden=true;location.hash='login';return}
  // the UID comes from the product page; the field shows only where a page has no UID box
  var page=document.querySelector('main#'+sel.view),i=page&&page.querySelector('input'),v=i?i.value.trim():'';
  if(i&&!/^\d{5,15}$/.test(v)){alert('আগে উপরে সঠিক গেম UID দিন');i.scrollIntoView({block:'center'});i.focus();return}
