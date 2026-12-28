@@ -1,4 +1,6 @@
 // VELTRIX TOPUP Shop - Cloudflare Worker
+import { connect } from 'cloudflare:sockets';
+import { waitUntil } from 'cloudflare:workers';
 import HOME from './index.html';
 import ADMIN from './admin.html';
 import DEV from './developer.html';
@@ -158,7 +160,7 @@ function esc(s) {
 function packagesHtml(list) {
   return list.map(function (p) {
     return '        <button type="button" class="pk" data-name="' + esc(p.name) + '" data-price="' + esc(p.price) +
-      '"><span>' + esc(p.label) + '</span><b>BDT ' + esc(p.price) + '</b></button>';
+      '"><span>' + esc(p.label) + '</span><b>' + (p.old ? '<s style="opacity:.55;font-weight:400">BDT ' + esc(p.old) + '</s> ' : '') + 'BDT ' + esc(p.price) + '</b></button>';
   }).join('\n');
 }
 
@@ -380,6 +382,8 @@ async function readJson(request, limit) {
 
 // ---- Custom categories ----
 const getCats = async (env) => (await env.KV.get('cats', 'json')) || [];
+// a Flash Sale section has an end time; after it the section is neither shown nor orderable
+const liveCats = async (env) => (await getCats(env)).filter((c) => !c.ends || c.ends > Date.now());
 async function saveCat(request, env) {
   const b = await readJson(request, 4500000), cats = await getCats(env);
   const i = cats.findIndex((c) => c.id === b.id), old = cats[i];
@@ -392,6 +396,9 @@ async function saveCat(request, env) {
     if (!old && cats.length >= 60) throw new Error('সর্বোচ্চ ৬০টি সেকশন');
     const group = String(b.group == null ? (old && old.group) || '' : b.group).trim().slice(0, 60);
     const cat = { id: old ? old.id : Date.now().toString(36), name, group, image: old ? old.image : '', packages: sanitizePackages(b.packages) };
+    cat.ends = Number(b.ends == null ? old && old.ends : b.ends) || 0;
+    // the crossed-out regular price of a sale package
+    cat.packages.forEach((p) => { const was = Number(((b.packages || []).find((x) => x.label === p.label) || {}).old); if (was > p.price) p.old = was; });
     if (b.dataUrl) {
       const m = /^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/=]+)$/.exec(String(b.dataUrl));
       const buf = m && fromB64(m[2]), ext = buf && detectImage(buf);
@@ -407,8 +414,9 @@ async function saveCat(request, env) {
   return json(200, { cats });
 }
 // Categories added in the Web Editor show as cards beside UID Checker; tapping one opens its packages below
+const countdown = (c) => c.ends ? '<small class="fs" data-ends="' + Number(c.ends) + '" style="display:block;text-align:center;color:#d92d20;font-weight:700;padding:0 4px 6px"></small>' : '';
 function catCards(cats) {
-  return cats.map((c) => '<a class="card" role="button" tabindex="0" data-cat="cat-' + esc(c.id) + '"><div class="thumb"><img src="' + (c.image ? '/uploads/' + esc(c.image) : '/main-logo.jpg') + '" alt="" style="object-fit:' + (c.image ? 'cover' : 'contain') + ';width:100%;height:100%"></div><p>' + esc(c.name) + '</p></a>').join('');
+  return cats.map((c) => '<a class="card" role="button" tabindex="0" data-cat="cat-' + esc(c.id) + '"><div class="thumb"><img src="' + (c.image ? '/uploads/' + esc(c.image) : '/main-logo.jpg') + '" alt="" style="object-fit:' + (c.image ? 'cover' : 'contain') + ';width:100%;height:100%"></div><p>' + esc(c.name) + '</p>' + countdown(c) + '</a>').join('');
 }
 // Categories and Sections shown on the home page, including what the Web Editor added or removed
 const getLayout = async (env) => Object.assign({ added: [], removed: [] }, await env.KV.get('layout', 'json'));
@@ -430,7 +438,13 @@ function placeCats(page, cats, layout) {
   };
   layout.added.forEach(group);
   cats.forEach((c) => group(c.group || 'UID CHECKER').list.push(c));
-  groups.forEach((g) => {
+  groups.forEach((g, key) => {
+    if (key === 'FLASH SALE') {
+      // Flash Sale always sits directly under the Telegram / Join Group buttons
+      const quick = page.indexOf('<div class="quick">', home()), at = page.indexOf('</div>', quick) + 6;
+      page = page.slice(0, at) + '\n  <div class="sec"><h2><em>' + esc(g.title) + '</em></h2></div>\n  <div class="grid">' + catCards(g.list) + '</div>' + page.slice(at);
+      return;
+    }
     const found = heading(g.title);
     if (!found) { page = page.slice(0, mainEnd()) + '<div class="sec"><h2><em>' + esc(g.title) + '</em></h2></div>\n  <div class="grid">' + catCards(g.list) + '</div>\n' + page.slice(mainEnd()); return; }
     const [from, to] = span(found), a = page.lastIndexOf('</a>', to), at = a > from ? a + 4 : page.indexOf('<div class="grid">', from) + 18;
@@ -485,7 +499,7 @@ function catViews(page, cats) {
       .replace(/(id|for)="uid(Back|PkGrid|Inp|Chk|Pname|Po|BalRow|Bal|Rf|Need|LoginWarn|Buy)"/g, (m, a, b) => a + '="' + id + '-' + b + '"')
       .replace(/<a class="how"[\s\S]*?<\/a>/, '')
       .replace(/(<div class="pv-img">[\s\S]*?<img )src="[^"]*" alt="[^"]*"/, (m, start) => start + 'src="' + img + '" alt="' + esc(c.name) + '"')
-      .replace(/<h1>[\s\S]*?<\/h1>/, () => '<h1>' + esc(c.name) + '</h1>')
+      .replace(/<h1>[\s\S]*?<\/h1>/, () => '<h1>' + esc(c.name) + '</h1>' + countdown(c))
       .replace(/(<div class="pk-grid"[^>]*>)[\s\S]*?(<\/div>)/, (m, a, b) => a + '\n' + packagesHtml(c.packages) + '\n      ' + b);
   }).join('\n');
   page = page.replace(/<style[^>]*>[\s\S]*?<\/style>/g, (css) => css.replace(/#uidView([^{},]*)/g, '#uidView$1,.catv$1').replace(/#uidPkGrid\{/g, '#uidPkGrid,.catv .pk-grid{'));
@@ -499,6 +513,11 @@ function show(){
  if(open){document.getElementById('homeView').hidden=true;var f=document.querySelector('footer');if(f)f.hidden=true;window.scrollTo(0,0)}
 }
 window.addEventListener('hashchange',show);show();
+function tick(){document.querySelectorAll('.fs[data-ends]').forEach(function(e){
+ var s=Math.floor((e.dataset.ends-Date.now())/1000);if(s<=0){e.textContent='অফার শেষ';return}
+ var d=Math.floor(s/86400),p=function(n){return String(n).padStart(2,'0')};
+ e.textContent='⚡ '+(d?d+' দিন ':'')+p(Math.floor(s/3600)%24)+':'+p(Math.floor(s/60)%60)+':'+p(s%60)})}
+tick();setInterval(tick,1000);
 document.querySelectorAll('[data-cat]').forEach(function(a){a.addEventListener('click',function(e){e.preventDefault();location.hash=a.dataset.cat})});
 document.querySelectorAll('main.catv').forEach(function(v){
  var inp=v.querySelector('input');
@@ -556,7 +575,7 @@ async function startPayment(request, env) {
   if (env.LOGIN_LIMIT && !(await env.LOGIN_LIMIT.limit({ key: 'order:' + ip })).success) return json(429, { error: '১ মিনিট পরে আবার চেষ্টা করুন' });
   if (!gatewayOn(env) || (await getSettings(env)).maintenance) return json(503, { error: 'Instant Pay এখন বন্ধ' });
   const b = await readJson(request, 4096), uid = String(b.uid || '').trim();
-  const cat = (await getCats(env)).find((c) => 'cat-' + c.id === b.view);
+  const cat = (await liveCats(env)).find((c) => 'cat-' + c.id === b.view);
   const p = cat ? { key: cat.name, packages: cat.packages } : currentView().products.find((x) => PRODUCTS.some((d) => d.key === x.key && d.view === b.view));
   const pk = p && p.packages.find((x) => x.name === b.name);
   if (!pk) return json(400, { error: 'প্যাকেজ পাওয়া যায়নি' });
@@ -610,7 +629,7 @@ async function useCoupon(env, code) {
   if (c) { c.used++; await env.KV.put('coupons', JSON.stringify(list)); }
 }
 async function findPackage(env, view, name) {
-  const cat = (await getCats(env)).find((c) => 'cat-' + c.id === view);
+  const cat = (await liveCats(env)).find((c) => 'cat-' + c.id === view);
   const p = cat ? { packages: cat.packages } : currentView().products.find((x) => PRODUCTS.some((d) => d.key === x.key && d.view === view));
   return p && p.packages.find((x) => x.name === name);
 }
@@ -719,6 +738,72 @@ async function accountsDb(env) {
   return env.DB;
 }
 
+// ---- Mail through Gmail SMTP. App Passwords are Worker secrets, never in the code or the dashboard ----
+const SENDERS = { 'trtanzim.yt@gmail.com': 'SMTP_PASS_TANZIM', 'mdshohelzn@gmail.com': 'SMTP_PASS_SHOHEL' };
+const EMAIL_RE = /^[^\s<>,;"@]+@[^\s<>,;"@]+\.[^\s<>,;"@]+$/;
+const b64 = (s) => btoa(Array.from(new TextEncoder().encode(s), (c) => String.fromCharCode(c)).join(''));
+const getMail = async (env) => Object.assign({ welcome: false, from: 'trtanzim.yt@gmail.com', subject: 'VELTRIX TOPUP Shop-এ স্বাগতম', text: 'প্রিয় {name},\n\nVELTRIX TOPUP Shop-এ অ্যাকাউন্ট খোলার জন্য ধন্যবাদ।\n\n- VELTRIX TOPUP Shop' }, await env.KV.get('mail', 'json'));
+async function smtpSend(env, from, to, subject, text) {
+  const pass = String(env[SENDERS[from]] || '').replace(/\s/g, '');
+  if (!pass) throw new Error((SENDERS[from] || 'SMTP') + ' secret যোগ করা হয়নি');
+  if (!EMAIL_RE.test(to)) throw new Error('ইমেইল ঠিক নেই');
+  const socket = connect({ hostname: 'smtp.gmail.com', port: 465 }, { secureTransport: 'on', allowHalfOpen: false });
+  const reader = socket.readable.getReader(), writer = socket.writable.getWriter(), dec = new TextDecoder();
+  const timer = setTimeout(() => socket.close(), 20000);
+  let buf = '';
+  // waits for the last line of a reply ("250 ..." rather than "250-...") and checks its code
+  const reply = async (code) => {
+    let m;
+    while (!(m = /^(\d{3})(?: [^\n]*)?\r\n/m.exec(buf))) {
+      const { value, done } = await reader.read();
+      if (done) throw new Error('মেইল সার্ভার সংযোগ কেটে দিয়েছে');
+      buf += dec.decode(value, { stream: true });
+    }
+    buf = buf.slice(m.index + m[0].length);
+    if (m[1] !== code) throw new Error(m[1] === '535' ? 'Gmail App Password ভুল' : 'মেইল যায়নি (SMTP ' + m[1] + ')');
+  };
+  const say = async (line, code) => { await writer.write(new TextEncoder().encode(line + '\r\n')); await reply(code); };
+  try {
+    await reply('220');
+    await say('EHLO veltrix', '250');
+    await say('AUTH PLAIN ' + b64('\0' + from + '\0' + pass), '235');
+    await say('MAIL FROM:<' + from + '>', '250');
+    await say('RCPT TO:<' + to + '>', '250');
+    await say('DATA', '354');
+    await say(['From: VELTRIX TOPUP Shop <' + from + '>', 'To: <' + to + '>', 'Subject: =?UTF-8?B?' + b64(String(subject).slice(0, 150)) + '?=',
+      'Date: ' + new Date().toUTCString(), 'Message-ID: <' + crypto.randomUUID() + '@gmail.com>', 'MIME-Version: 1.0',
+      'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64', '',
+      b64(String(text).slice(0, 5000)).replace(/.{76}/g, '$&\r\n'), '.'].join('\r\n'), '250');
+  } finally {
+    clearTimeout(timer);
+    socket.close().catch(() => {});
+  }
+}
+async function sendWelcome(env, email, name) {
+  const mail = await getMail(env);
+  if (!mail.welcome || !email) return;
+  try { await smtpSend(env, mail.from, email, mail.subject, mail.text.split('{name}').join(name || 'গ্রাহক')); }
+  catch (e) { console.error('welcome mail failed:', e.message); }
+}
+async function adminMail(request, env) {
+  const mail = await getMail(env);
+  if (request.method === 'POST') {
+    const b = await readJson(request, 16384);
+    if (b.action === 'save') {
+      if (!SENDERS[b.from]) return json(400, { error: 'প্রেরক ঠিক নেই' });
+      Object.assign(mail, { welcome: b.welcome === true, from: b.from, subject: String(b.subject || '').slice(0, 150), text: String(b.text || '').slice(0, 5000) });
+      await env.KV.put('mail', JSON.stringify(mail));
+      await logAction(env, 'Mail settings saved, welcome ' + (mail.welcome ? 'on' : 'off'));
+    } else if (b.action === 'send') {
+      if (!String(b.subject || '').trim() || !String(b.text || '').trim()) return json(400, { error: 'বিষয় ও মেসেজ লিখুন' });
+      try { await smtpSend(env, mail.from, String(b.to || '').trim(), b.subject, String(b.text).split('{name}').join(String(b.name || 'গ্রাহক'))); }
+      catch (e) { return json(400, { error: e.message }); }
+      await logAction(env, 'Mail sent to ' + String(b.to).slice(0, 80));
+    } else return json(400, { error: 'ভুল অনুরোধ' });
+  }
+  return json(200, Object.assign(mail, { senders: Object.keys(SENDERS).map((from) => ({ from, secret: SENDERS[from], ready: !!env[SENDERS[from]] })) }));
+}
+
 async function me(request, env) {
   const user = await firebaseUser(request);
   if (!user) return json(401, { error: 'আগে লগইন করুন' });
@@ -730,6 +815,8 @@ async function me(request, env) {
     const aid = String(1000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 9000));
     await db.prepare("INSERT OR IGNORE INTO accounts VALUES (?1,?2,?3,?4,?5,'user',?6)").bind(user.sub, aid, name, email, provider, Date.now()).run();
     row = await find();
+    // only the request that really created this account sends the welcome mail
+    if (row && row.aid === aid) waitUntil(sendWelcome(env, email, name));
   }
   if (!row) return json(503, { error: 'AID তৈরি করা যায়নি' });
   await db.prepare("UPDATE accounts SET name = COALESCE(NULLIF(?2,''), name), email = ?3, provider = ?4 WHERE uid = ?1").bind(user.sub, name, email, provider).run();
@@ -831,7 +918,7 @@ async function createOrder(request, env) {
   if (env.LOGIN_LIMIT && !(await env.LOGIN_LIMIT.limit({ key: 'order:' + ip })).success) return json(429, { error: '১ মিনিট পরে আবার চেষ্টা করুন' });
   const b = await readJson(request, 4096);
   const pay = await getPay(env);
-  const cat = (await getCats(env)).find((c) => 'cat-' + c.id === b.view);
+  const cat = (await liveCats(env)).find((c) => 'cat-' + c.id === b.view);
   const p = cat ? { key: cat.name, packages: cat.packages } : currentView().products.find((x) => PRODUCTS.some((d) => d.key === x.key && d.view === b.view));
   const pk = p && p.packages.find((x) => x.name === b.name);
   const uid = String(b.uid || '').trim(), phone = String(b.phone || '').trim(), trx = String(b.trx || '').trim().toUpperCase();
@@ -957,6 +1044,7 @@ async function handleApi(request, env, pathname) {
     if (pathname === '/api/admin/balance') return await adminBalance(request, env);
     if (pathname === '/api/admin/layout') return await adminLayout(request, env);
     if (pathname === '/api/admin/edits') return await adminEdits(request, env);
+    if (pathname === '/api/admin/mail') return await adminMail(request, env);
     if (pathname === '/api/admin/code') return await adminCode(request, env);
     if (pathname === '/api/admin/users') return await adminUsers(request, env);
     if (pathname === '/api/admin/wallet') return await adminWallet(request, env);
@@ -1210,7 +1298,7 @@ export default {
     const shop = await getSettings(env);
     if (shop.maintenance) return new Response('<!DOCTYPE html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>VELTRIX TOPUP Shop</title><body style="margin:0;min-height:100vh;display:grid;place-items:center;text-align:center;background:#0d341e;color:#fff;font-family:sans-serif;padding:20px"><div><h1>VELTRIX TOPUP Shop 💎</h1><p>' + esc(shop.message || 'সাইট রক্ষণাবেক্ষণে আছে। একটু পরে আবার আসুন।') + '</p></div>', { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
     let page = homePage().replace('</footer>', () => CREDIT + '</footer>');
-    const cats = await getCats(env);
+    const cats = await liveCats(env);
     page = placeCats(page, cats, await getLayout(env));
     page = catViews(page, cats);
     const pay = await getPay(env);

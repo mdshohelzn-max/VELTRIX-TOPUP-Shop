@@ -60,15 +60,59 @@ button{cursor:pointer}button:focus-visible,input:focus-visible{outline:3px solid
 <main id="m"></main><nav id="nav" hidden></nav>
 <script>
 var find=document.getElementById('find');
-var K='veltrix_admin_token',tok='',days=30,q='',tab='',m=document.getElementById('m'),TABS={home:'Dashboard',orders:'Orders',users:'Customers',coupons:'Coupons',wallet:'Wallet',accounts:'Users and Admin',code:'Custom Code',editor:'Web Editor',balance:'Users Account BDT',reports:'Reports',system:'System'};
+var K='veltrix_admin_token',tok='',days=30,q='',tab='',m=document.getElementById('m'),TABS={home:'Dashboard',orders:'Orders',users:'Customers',coupons:'Coupons',wallet:'Wallet',accounts:'Users and Admin',code:'Custom Code',editor:'Web Editor',flash:'Flash Sale',mail:'Mail',balance:'Users Account BDT',reports:'Reports',system:'System'};
 try{var o=JSON.parse(localStorage.getItem(K));if(o.e>Date.now())tok=o.t}catch(e){}
-var ICON={editor:'M4 20h4L19 9l-4-4L4 16zM13 7l4 4',balance:'M3 6h18v12H3zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z',code:'M8 7l-5 5 5 5M16 7l5 5-5 5',accounts:'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21c0-4 3-6 7-6s7 2 7 6M17 8a3 3 0 0 1 0 6M22 20c0-3-2-4-4-5',wallet:'M3 6h18v14H3zM3 10h18M16 15h2',coupons:'M3 7h18v3a2 2 0 000 4v3H3v-3a2 2 0 000-4zM14 7v10',reports:'M4 20V10M10 20V4M16 20v-7M22 20H2',system:'M12 9a3 3 0 100 6 3 3 0 000-6M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2',home:'M3 11l9-8 9 8M5 10v10h14V10',orders:'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6',users:'M12 12a4 4 0 100-8 4 4 0 000 8zM4 21c1-4 4-6 8-6s7 2 8 6',site:'M4 6h10M18 6h2M4 12h2M10 12h10M4 18h12M16 4v4M8 10v4M18 16v4'};
+var ICON={mail:'M3 5h18v14H3zM3 6l9 7 9-7',flash:'M13 2L4 14h7l-1 8 9-12h-7z',editor:'M4 20h4L19 9l-4-4L4 16zM13 7l4 4',balance:'M3 6h18v12H3zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z',code:'M8 7l-5 5 5 5M16 7l5 5-5 5',accounts:'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21c0-4 3-6 7-6s7 2 7 6M17 8a3 3 0 0 1 0 6M22 20c0-3-2-4-4-5',wallet:'M3 6h18v14H3zM3 10h18M16 15h2',coupons:'M3 7h18v3a2 2 0 000 4v3H3v-3a2 2 0 000-4zM14 7v10',reports:'M4 20V10M10 20V4M16 20v-7M22 20H2',system:'M12 9a3 3 0 100 6 3 3 0 000-6M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2',home:'M3 11l9-8 9 8M5 10v10h14V10',orders:'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6',users:'M12 12a4 4 0 100-8 4 4 0 000 8zM4 21c1-4 4-6 8-6s7 2 8 6',site:'M4 6h10M18 6h2M4 12h2M10 12h10M4 18h12M16 4v4M8 10v4M18 16v4'};
 var filter='pending';
 out.onclick=function(){tok='';localStorage.removeItem(K);login()};
 function row(p,a,b){var r=el('div',null,p,'row');el('span',a,r);el('i',b,r)}
 function days_(d){return '<div class="days">'+[d[0],d[Math.floor(d.length/2)],d[d.length-1]].map(x=>'<span>'+x.day.slice(5)+'</span>').join('')+'</div>'}
 function el(t,txt,p,c){var e=document.createElement(t);if(txt!=null)e.textContent=txt;if(c)e.className=c;(p||m).appendChild(e);return e}
 function btn(t,p,fn,c){var b=el('button',t,p,c);b.onclick=fn;return b}
+// one card to add a Flash Sale, or to change or delete an existing one
+function flashCard(s){var c=el('div',null,m,'c');c.style.cssText='display:grid;gap:8px;margin-bottom:12px';
+ function input(label,type,value,p){var w=el('label',label,p||c);var i=el('input',null,w);i.type=type;i.style.cssText='width:100%;box-sizing:border-box;font-size:16px';if(value!=null)i.value=value;return i}
+ el('b',s?'⚡ '+s.name+(s.ends>Date.now()?'':' (শেষ হয়ে গেছে)'):'⚡ নতুন Flash Sale',c);
+ var name=input('Product এর নাম','text',s?s.name:''),pic=input(s?'নতুন ছবি (বদলাতে চাইলে)':'ছবি (চৌকো)','file');pic.accept='image/png,image/jpeg,image/webp';
+ var left=s?Math.max(0,Math.ceil((s.ends-Date.now())/3600000)):24,time=el('div',null,c);time.style.cssText='display:grid;grid-template-columns:1fr 1fr;gap:8px';
+ var day=input('কত দিন','number',Math.floor(left/24),time),hour=input('কত ঘণ্টা','number',left%24,time),was=day.value+'/'+hour.value;
+ var list=el('div',null,c),items=[];list.style.cssText='display:grid;gap:6px';
+ function add(p){var r=el('div',null,list);r.style.cssText='display:grid;grid-template-columns:1fr 70px 70px auto;gap:6px';
+  function f(type,hint,v){var i=el('input',null,r);i.type=type;i.placeholder=hint;i.value=v==null?'':v;i.style.cssText='min-width:0;font-size:16px';return i}
+  var it={p:p,n:f('text','Package',p&&p.label),o:f('number','আসল',p&&p.old),v:f('number','Sale',p&&p.price)};items.push(it);
+  btn('✕',r,function(){items.splice(items.indexOf(it),1);r.remove()})}
+ (s?s.packages:[null]).forEach(add);btn('+ Add Package',c,function(){add(null)});
+ btn(s?'Save':'Start Flash Sale',c,function(){
+  var packs=items.filter(function(i){return i.n.value.trim()||i.v.value}).map(function(i){var l=i.n.value.trim();return{label:l,name:i.p&&i.p.label===l?i.p.name:l,old:Number(i.o.value),price:Number(i.v.value)}});
+  if(!name.value.trim())return alert('Product এর নাম দিন');
+  if(!packs.length||packs.some(function(p){return!p.label||!(p.old>p.price)}))return alert('প্রতিটা Package এর নাম দিন, আসল দাম Sale দামের চেয়ে বেশি দিন');
+  var ms=((Number(day.value)||0)*24+(Number(hour.value)||0))*3600000,keep=s&&s.ends>Date.now()&&day.value+'/'+hour.value===was;
+  if(!keep&&!(ms>0))return alert('কত দিন বা ঘণ্টা চলবে লিখুন');
+  var data={id:s&&s.id,name:name.value.trim(),group:s?s.group:'FLASH SALE',ends:keep?s.ends:Date.now()+ms,packages:packs};
+  async function send(url){data.dataUrl=url;try{await api('cat',data);alert('Save হয়েছে');show('flash')}catch(e){alert(e.message)}}
+  if(!pic.files[0])return send();var r=new FileReader();r.onload=function(){send(r.result)};r.readAsDataURL(pic.files[0])},'p');
+ if(s)btn('Delete',c,async function(){if(!confirm(s.name+' মুছবেন?'))return;try{await api('cat',{id:s.id,remove:true});show('flash')}catch(e){alert(e.message)}})}
+function mailPage(j,users){
+ function card(title){var c=el('div',null,m,'c');c.style.cssText='display:grid;gap:8px;margin-bottom:12px';el('b',title,c);return c}
+ function field(label,tag,p,value){var w=el('label',label,p),i=el(tag,null,w);i.style.cssText='width:100%;box-sizing:border-box;font-size:16px';if(value!=null)i.value=value;return i}
+ var set=card('Mail settings'),from=field('কোন Gmail থেকে যাবে','select',set);
+ j.senders.forEach(function(s){var o=el('option',s.from+(s.ready?' ✅':' (password নেই: '+s.secret+')'),from);o.value=s.from});from.value=j.from;
+ var on=j.welcome,toggle=btn('',set,function(){on=!on;paint();save()});
+ function paint(){toggle.textContent='Auto Welcome Mail: '+(on?'ON ✅':'OFF ❌');toggle.className=on?'p':''}paint();
+ var ws=field('Welcome mail এর বিষয়','input',set,j.subject),wt=field('Welcome message ({name} দিলে customer-এর নাম বসবে)','textarea',set,j.text);wt.rows=6;
+ async function save(){try{await api('mail',{action:'save',welcome:on,from:from.value,subject:ws.value,text:wt.value})}catch(e){alert(e.message);return false}return true}
+ from.onchange=save;btn('Save',set,async function(){if(await save())alert('Save হয়েছে')},'p');
+ var send=card('Mail পাঠান'),to=field('কাকে','select',send);
+ [['','সব user ('+users.length+')'],['other','নিজে email লিখব']].concat(users.map(function(u,i){return[String(i),(u.name||'')+' <'+u.email+'>']})).forEach(function(x){el('option',x[1],to).value=x[0]});
+ to.value='other';var other=field('Email','input',send);other.type='email';to.onchange=function(){other.parentNode.hidden=to.value!=='other'};
+ var sub=field('বিষয়','input',send),text=field('মেসেজ','textarea',send);text.rows=6;var status=el('div','',send);
+ var go=btn('Send',send,async function(){
+  var list=to.value==='other'?[{email:other.value.trim()}]:to.value===''?users:[users[Number(to.value)]];
+  if(!list.length)return alert('কোনো user নেই');if(list.length>1&&!confirm(list.length+' জনকে mail পাঠাবেন?'))return;
+  if(!(await save()))return;go.disabled=true;var ok=0,fail=0,last='';
+  for(var i=0;i<list.length;i++){status.textContent='পাঠানো হচ্ছে '+(i+1)+'/'+list.length;
+   try{await api('mail',{action:'send',to:list[i].email,name:list[i].name,subject:sub.value,text:text.value});ok++}catch(e){fail++;last=e.message;if(fail>=3&&!ok)break}}
+  status.textContent='পাঠানো হয়েছে: '+ok+', যায়নি: '+fail+(last?' ('+last+')':'');go.disabled=false},'p')}
 async function api(path,body){
   var r=await fetch('/api/admin/'+path,{method:body?'POST':'GET',headers:{Authorization:'Bearer '+tok},body:body&&JSON.stringify(body)}),j=await r.json();
   if(r.status===401&&path!=='login'){login();throw 0}
@@ -228,6 +272,9 @@ var V={
   c=el('div',null,m,'c');el('b','Backup',c);el('small','Orders, categories, settings and payment numbers. Images are not included. Keep the file private.',c);
   btn('Download backup',el('div',null,c,'bt'),async()=>{var a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(await api('backup'),null,2)],{type:'application/json'}));a.download='veltrix-backup.json';a.click()});
   c=el('div',null,m,'c');el('b','Activity log',c);j.log.forEach(l=>row(c,l.text,ago(l.at)));if(!j.log.length)el('small','No activity yet.',c)},
+ flash:async function(){var j=await api('cats');if(tab!=='flash')return;m.textContent='';
+  var sales=j.cats.filter(function(c){return c.ends});[null].concat(sales).forEach(flashCard)},
+ mail:async function(){var j=await api('mail'),u=(await api('users')).list.filter(function(x){return x.email});if(tab!=='mail')return;m.textContent='';mailPage(j,u)},
  editor:async function(){location.replace('/?edit')}
 };
 show(TABS[location.hash.slice(1)]?location.hash.slice(1):'home');
