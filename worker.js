@@ -688,7 +688,7 @@ async function adminEdits(request, env) {
     let to = String(b.to || '').slice(0, 1000);
     if (b.type === 'undo') list.pop();
     else if (b.type === 'reset') list = [];
-    else if (!['text', 'img', 'hide', 'color'].includes(b.type) || !from) return json(400, { error: 'ভুল অনুরোধ' });
+    else if (!['text', 'img', 'hide', 'color', 'link', 'fg', 'bg'].includes(b.type) || !from) return json(400, { error: 'ভুল অনুরোধ' });
     else {
       if (b.type === 'img') {
         const m = /^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/=]+)$/.exec(String(b.dataUrl || ''));
@@ -698,7 +698,8 @@ async function adminEdits(request, env) {
         await env.KV.put('edit-img:' + id, buf, { metadata: { type: 'image/' + m[1] } });
         to = '/edit-img/' + id;
       }
-      if (b.type === 'color' && !/^#[0-9a-f]{6}$/i.test(to)) return json(400, { error: 'রঙ ঠিক নেই' });
+      if (b.type === 'link' && !/^(https?:\/\/|tel:|mailto:|#)[^\s"'<>]*$/i.test(to)) return json(400, { error: 'লিংক ঠিক নেই' });
+      if ((b.type === 'color' || b.type === 'fg' || b.type === 'bg') && !/^#[0-9a-f]{6}$/i.test(to)) return json(400, { error: 'রঙ ঠিক নেই' });
       list = list.filter((e) => !(e.type === b.type && e.from === from));
       if (list.length >= 300) return json(400, { error: 'অনেক বেশি পরিবর্তন হয়ে গেছে' });
       list.push({ type: b.type, from, to });

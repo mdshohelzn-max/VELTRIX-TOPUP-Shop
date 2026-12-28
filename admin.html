@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<script>try{var s=JSON.parse(localStorage.getItem('veltrix_admin_token'));if(!s||s.e<Date.now())throw 0}catch(e){top.location.replace('/dashboard#site')}</script>
+<script>try{var s=JSON.parse(localStorage.getItem('veltrix_admin_token'));if(!s||s.e<Date.now())throw 0}catch(e){top.location.replace('/dashboard#home')}</script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex,nofollow">
@@ -345,7 +345,7 @@ $('#loginForm').onsubmit=async function(e){
   if(!pw){err.textContent='Enter your password';return}
   btn.disabled=true;btn.innerHTML='<span class="spin"></span>';
   try{
-    var r=await (top.location.replace('/dashboard#site'),new Promise(function(){}));
+    var r=await (top.location.replace('/dashboard#home'),new Promise(function(){}));
     state.token=r.token;saveToken(r.token,r.expires);
     $('#pw').value='';
     await enter();
@@ -856,6 +856,5 @@ function drawProduct(b,key){
 })();
 })();
 </script>
-<a href="/dashboard#site" target="_top" id="vx-cat" style="position:fixed;left:14px;bottom:84px;z-index:50;background:#1aaf58;color:#fff;padding:11px 15px;border-radius:30px;font:700 14px sans-serif;text-decoration:none">+ ক্যাটাগরি</a><script>if(top!==self)document.getElementById("vx-cat").remove()</script>
 </body>
 </html>

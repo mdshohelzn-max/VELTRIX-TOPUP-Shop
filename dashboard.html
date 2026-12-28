@@ -60,7 +60,7 @@ button{cursor:pointer}button:focus-visible,input:focus-visible{outline:3px solid
 <main id="m"></main><nav id="nav" hidden></nav>
 <script>
 var find=document.getElementById('find');
-var K='veltrix_admin_token',tok='',days=30,q='',tab='',m=document.getElementById('m'),TABS={home:'Dashboard',orders:'Orders',users:'Customers',site:'Customize',coupons:'Coupons',wallet:'Wallet',accounts:'Users and Admin',code:'Custom Code',editor:'Edit Website',balance:'Users Account BDT',reports:'Reports',system:'System'};
+var K='veltrix_admin_token',tok='',days=30,q='',tab='',m=document.getElementById('m'),TABS={home:'Dashboard',orders:'Orders',users:'Customers',coupons:'Coupons',wallet:'Wallet',accounts:'Users and Admin',code:'Custom Code',editor:'Web Editor',balance:'Users Account BDT',reports:'Reports',system:'System'};
 try{var o=JSON.parse(localStorage.getItem(K));if(o.e>Date.now())tok=o.t}catch(e){}
 var ICON={editor:'M4 20h4L19 9l-4-4L4 16zM13 7l4 4',balance:'M3 6h18v12H3zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z',code:'M8 7l-5 5 5 5M16 7l5 5-5 5',accounts:'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21c0-4 3-6 7-6s7 2 7 6M17 8a3 3 0 0 1 0 6M22 20c0-3-2-4-4-5',wallet:'M3 6h18v14H3zM3 10h18M16 15h2',coupons:'M3 7h18v3a2 2 0 000 4v3H3v-3a2 2 0 000-4zM14 7v10',reports:'M4 20V10M10 20V4M16 20v-7M22 20H2',system:'M12 9a3 3 0 100 6 3 3 0 000-6M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2',home:'M3 11l9-8 9 8M5 10v10h14V10',orders:'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6',users:'M12 12a4 4 0 100-8 4 4 0 000 8zM4 21c1-4 4-6 8-6s7 2 8 6',site:'M4 6h10M18 6h2M4 12h2M10 12h10M4 18h12M16 4v4M8 10v4M18 16v4'};
 var filter='pending';
@@ -114,10 +114,6 @@ async function show(t){
   try{await V[t]()}catch(e){if(e)el('div','Could not load. Try again.')}
 }
 var V={
- editor:async function(){m.textContent='';var c=el('div',null,m,'c');el('b','Tap-to-edit your website',c);
-  el('small','Open the editor, switch Edit ON, then tap any text or picture to change or hide it. Switch Edit OFF to move to another page.',c);
-  btn('Open website editor',c,function(){location.href='/?edit'},'p')
- },
  balance:async function(){var list=(await api('balance')).list;if(tab!=='balance')return;m.textContent='';
   var q=el('input',null,m,'c');q.placeholder='Search name, email or AID';q.style.width='100%';var out=el('div',null,m);
   function draw(){out.textContent='';var t=q.value.trim().toLowerCase().replace(/^aid[\s:-]*/,'');
@@ -172,7 +168,7 @@ var V={
   var from=d.daily[0].day,sum={};all.filter(o=>o.status==='completed'&&new Date(o.at+216e5).toISOString().slice(0,10)>=from).forEach(o=>sum[o.product]=(sum[o.product]||0)+o.price);
   var top=Object.entries(sum).sort((a,b)=>b[1]-a[1]).slice(0,4);top.forEach(a=>{var pc=a[1]/d.orders.sales*100||0;row(c,a[0],'৳'+a[1]+' · '+pc.toFixed(1)+'%');el('div','',c,'meter').style.width=Math.min(pc,100)+'%'});
   if(!top.length)el('small','No completed orders yet.',c);
-  c=el('div',null,row1,'c qa');el('b','Quick actions',c);[['+ Add new category','site'],['Manage orders','orders'],['View customers','users'],['Update banner','site']].forEach(a=>btn(a[0],c,()=>show(a[1])));
+  c=el('div',null,row1,'c qa');el('b','Quick actions',c);[['+ Add new category','editor'],['Manage orders','orders'],['View customers','users'],['Update banner','editor']].forEach(a=>btn(a[0],c,()=>show(a[1])));
   btn('Open my shop',c,()=>window.open('/','_blank'));var sl=btn('Copy shop link',c,async()=>{await navigator.clipboard.writeText(location.origin+'/');sl.textContent='Copied ✓'});
   var row2=el('div',null,m,'two');
   function head(t){var c=el('div',null,row2,'c'),h=el('div',null,c,'head');el('b',t,h);btn('View all',h,()=>show('orders'));return c}
@@ -216,30 +212,19 @@ var V={
    var c=el('div',null,m,'c');el('b',a[0],c);var t=el('table',null,el('div',null,c,'scroll'));
    [['Period','Orders','Approved','Revenue']].concat(Object.keys(sum).sort().reverse().slice(0,12).map(k=>[k,sum[k].n,sum[k].done,'৳'+sum[k].tk])).forEach((r,i)=>{var tr=el('tr',null,t);r.forEach(v=>el(i?'td':'th',v,tr))})});
   btn('⬇ Export all orders (CSV)',m,()=>exportCsv(all),'p')},
- system:async function(){var j=await api('settings');if(tab!=='system')return;m.textContent='';var s=j.settings;
+ system:async function(){var j=await api('settings');if(tab!=='system')return;m.textContent='';
+  var a=el('form',null,m,'c');el('b','Login username and password',a);
+  var q=[['text','New username'],['password','Current password'],['password','New password (8 or more)']].map(x=>{var i=el('input',null,a);i.type=x[0];i.placeholder=x[1];i.required=true;return i});
+  el('button','Change login',el('div',null,a,'bt'),'p');
+  a.onsubmit=async e=>{e.preventDefault();await api('account',{email:q[0].value,password:q[1].value,newPassword:q[2].value});alert('Changed. Log in again.');out.onclick()};
+  var s=j.settings;
   var c=el('div',null,m,'c');el('b','Maintenance mode: '+(s.maintenance?'ON':'OFF'),c);el('small','Customers see your message instead of the shop.',c);
   var i=el('input',null,c);i.placeholder='Message to customers';i.value=s.message;
   btn(s.maintenance?'Turn off':'Turn on',el('div',null,c,'bt'),async()=>{if(confirm('Change maintenance mode?')){await api('settings',{maintenance:!s.maintenance,message:i.value});show('system')}},'p');
   c=el('div',null,m,'c');el('b','Backup',c);el('small','Orders, categories, settings and payment numbers. Images are not included. Keep the file private.',c);
   btn('Download backup',el('div',null,c,'bt'),async()=>{var a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(await api('backup'),null,2)],{type:'application/json'}));a.download='veltrix-backup.json';a.click()});
   c=el('div',null,m,'c');el('b','Activity log',c);j.log.forEach(l=>row(c,l.text,ago(l.at)));if(!j.log.length)el('small','No activity yet.',c)},
- site:async function(){var j=await api('cats');if(tab!=='site')return;m.textContent='';
-  function form(cat){var c=el('form',null,m,'c');el('b',cat?cat.name:'Add category',c);
-   var n=el('input',null,c);n.placeholder='Category name';n.required=true;n.value=cat?cat.name:'';
-   var p=el('textarea',null,c);p.rows=4;p.required=true;p.placeholder='One package per line: name = price\n100 Diamond = 85';p.value=cat?cat.packages.map(x=>x.label+' = '+x.price).join('\n'):'';
-   var f=el('input',null,c);f.type='file';f.accept='image/png,image/jpeg,image/webp';
-   var b=el('div',null,c,'bt'),save=el('button','Save',b,'p');
-   if(cat)btn('Delete',b,async()=>{if(confirm('Delete '+cat.name+'?')){await api('cat',{id:cat.id,remove:true});show('site')}},'x').type='button';
-   c.onsubmit=async e=>{e.preventDefault();
-    var list=p.value.split('\n').filter(l=>l.trim()).map(l=>{var i=l.lastIndexOf('='),s=l.slice(0,i).trim();return {label:s,name:s,price:i<0?NaN:l.slice(i+1).trim()||NaN}});
-    var url=f.files[0]&&await new Promise(r=>{var x=new FileReader();x.onload=()=>r(x.result);x.readAsDataURL(f.files[0])});
-    save.disabled=true;try{await api('cat',{id:cat&&cat.id,name:n.value,packages:list,dataUrl:url});show('site')}finally{save.disabled=false}}}
-  var a=el('form',null,m,'c');el('b','Login username and password',a);
-  var q=[['text','New username'],['password','Current password'],['password','New password (8 or more)']].map(x=>{var i=el('input',null,a);i.type=x[0];i.placeholder=x[1];i.required=true;return i});
-  el('button','Change login',el('div',null,a,'bt'),'p');
-  a.onsubmit=async e=>{e.preventDefault();await api('account',{email:q[0].value,password:q[1].value,newPassword:q[2].value});alert('Changed. Log in again.');out.onclick()};
-  form();j.cats.forEach(form);
-  el('b','Prices, banners, logo, texts and links');var i=el('iframe');i.src='/admin';i.title='Site editor'}
+ editor:async function(){location.replace('/?edit')}
 };
 show(TABS[location.hash.slice(1)]?location.hash.slice(1):'home');
 </script></body></html>
