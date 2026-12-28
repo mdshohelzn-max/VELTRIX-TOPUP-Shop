@@ -752,15 +752,28 @@ async function adminUsers(request, env) {
 }
 
 // Custom code from the dashboard, added to the shop page only (never to /dashboard)
+// Saved code stays on the site: each save is added after the earlier code, and only Reset removes it
 async function adminCode(request, env) {
+  const code = Object.assign({ head: '', body: '' }, await env.KV.get('code', 'json'));
   if (request.method === 'POST') {
     const b = await readJson(request, 65536);
-    const head = String(b.head || ''), body = String(b.body || '');
-    if (head.length > 20000 || body.length > 20000) return json(400, { error: 'কোড অনেক বড়' });
-    await env.KV.put('code', JSON.stringify({ head, body }));
-    await logAction(env, 'Custom code saved');
+    if (b.reset === true) code.head = code.body = '';
+    else {
+      let added = 0;
+      for (const part of ['head', 'body']) {
+        const text = String(b[part] || '').trim();
+        if (!text) continue;
+        if (code[part].includes(text)) return json(400, { error: 'এই কোড আগেই যোগ করা আছে' });
+        code[part] += (code[part] ? '\n' : '') + text;
+        if (code[part].length > 100000) return json(400, { error: 'কোড অনেক বড়, আগে Reset করুন' });
+        added++;
+      }
+      if (!added) return json(400, { error: 'আগে কোড লিখুন' });
+    }
+    await env.KV.put('code', JSON.stringify(code));
+    await logAction(env, b.reset === true ? 'Custom code reset' : 'Custom code added');
   }
-  return json(200, (await env.KV.get('code', 'json')) || { head: '', body: '' });
+  return json(200, { headSize: code.head.length, bodySize: code.body.length });
 }
 
 // Admin sets or changes a customer's balance. Each change is a new wallet row, so history stays.

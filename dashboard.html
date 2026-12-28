@@ -129,9 +129,13 @@ var V={
  },
  code:async function(){var d=await api('code');if(tab!=='code')return;m.textContent='';
   el('div','Paste only code you trust. It runs on your shop and can read customer and admin logins.',m,'c');
-  var box={};[['head','Head code (CSS, meta, analytics)'],['body','Body code (HTML, chat widget, script)']].forEach(function(f){
-   var c=el('div',null,m,'c');el('b',f[1],c);var t=el('textarea',null,c);t.rows=8;t.spellcheck=false;t.style.cssText='width:100%;box-sizing:border-box;font-family:monospace';t.value=d[f[0]];box[f[0]]=t});
-  btn('Save code',m,async function(){try{await api('code',{head:box.head.value,body:box.body.value});alert('Saved. Reload the shop to see it.')}catch(e){alert(e.message)}},'p')
+  var status=el('div','',m,'c'),box={};
+  function show(j){var n=j.headSize+j.bodySize;status.textContent=n?'✅ ওয়েবসাইটে কোড যোগ করা আছে ('+n+' অক্ষর)':'ওয়েবসাইটে কোনো কোড যোগ করা নেই'}
+  show(d);
+  [['head','Head code (CSS, meta, analytics)'],['body','Body code (HTML, chat widget, script)']].forEach(function(f){
+   var c=el('div',null,m,'c');el('b',f[1],c);var t=el('textarea',null,c);t.rows=8;t.spellcheck=false;t.style.cssText='width:100%;box-sizing:border-box;font-family:monospace';box[f[0]]=t});
+  btn('Save code',m,async function(){try{show(await api('code',{head:box.head.value,body:box.body.value}));box.head.value=box.body.value='';alert('Website-এ যোগ হয়েছে।')}catch(e){alert(e.message)}},'p');
+  btn('Reset',m,async function(){if(!confirm('যোগ করা সব কোড website থেকে মুছে যাবে। Reset করবেন?'))return;try{show(await api('code',{reset:true}));alert('Reset হয়েছে।')}catch(e){alert(e.message)}})
  },
  accounts:async function(){var list=(await api('users')).list;if(tab!=='accounts')return;m.textContent='';var role='all';
   var q=el('input',null,m,'c');q.placeholder='Search name, email or AID';q.style.width='100%';
