@@ -3013,6 +3013,7 @@ setInterval(fetchFreshAccountConfig, 15000);
     ['inChk','inInp','inPname'],
     ['ucChk','ucInp','ucPname']
   ];
+  document.querySelectorAll('main.catv').forEach(function(v){ PAGES.push([v.id+'-Chk',v.id+'-Inp',v.id+'-Pname']); });
   var LABEL='আপনার গেম আইডির নাম চেক করুন';
   document.querySelectorAll('[data-open="uid-checker"]').forEach(function(a){ a.addEventListener('click',function(e){ e.preventDefault(); location.hash='uid-checker'; }); });
   var ucB=document.getElementById('ucBack'); if(ucB) ucB.onclick=function(){ if(history.length>1&&location.hash==='#uid-checker'){history.back();}else{location.hash='';} };

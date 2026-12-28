@@ -474,11 +474,44 @@ async function adminLayout(request, env) {
   return json(200, { categories: homeTree(placeCats(homePage(), await getCats(env), layout)), removed: layout.removed });
 }
 
-function catPanels(cats) {
-  return '<style>.vxc{margin:14px 0;background:#fff;color:#10291b;border-radius:16px;border:1px solid #ddf9e9;padding:12px}.vxc .pk{display:flex;justify-content:space-between;gap:10px;width:100%;margin-top:8px}</style>' +
-    cats.map((c) => '<div class="vxc" data-view="cat-' + esc(c.id) + '" hidden><b>' + esc(c.name) + '</b>' + packagesHtml(c.packages) + '</div>').join('') +
-    '<script>document.addEventListener("click",function(e){var a=e.target.closest("[data-cat]");if(!a)return;document.querySelectorAll(".vxc").forEach(function(v){v.hidden=v.dataset.view!==a.dataset.cat;if(!v.hidden)v.scrollIntoView({block:"nearest",behavior:"smooth"})});var b=document.getElementById("vx-bar");if(b)b.hidden=true})</script>';
+// Every Section added in the Web Editor gets its own page, built from the UID Topup page so it looks the same
+function catViews(page, cats) {
+  const uid = /<main[^>]*id="uidView"[\s\S]*?<\/main>/.exec(page);
+  if (!uid || !cats.length) return page;
+  const views = cats.map((c) => {
+    const id = 'cat-' + esc(c.id), img = c.image ? '/uploads/' + esc(c.image) : '/main-logo.jpg';
+    return uid[0]
+      .replace('class="wrap" id="uidView"', () => 'class="wrap catv" id="' + id + '" data-view="' + id + '"')
+      .replace(/(id|for)="uid(Back|PkGrid|Inp|Chk|Pname|Po|BalRow|Bal|Rf|Need|LoginWarn|Buy)"/g, (m, a, b) => a + '="' + id + '-' + b + '"')
+      .replace(/<a class="how"[\s\S]*?<\/a>/, '')
+      .replace(/(<div class="pv-img">[\s\S]*?<img )src="[^"]*" alt="[^"]*"/, (m, start) => start + 'src="' + img + '" alt="' + esc(c.name) + '"')
+      .replace(/<h1>[\s\S]*?<\/h1>/, () => '<h1>' + esc(c.name) + '</h1>')
+      .replace(/(<div class="pk-grid"[^>]*>)[\s\S]*?(<\/div>)/, (m, a, b) => a + '\n' + packagesHtml(c.packages) + '\n      ' + b);
+  }).join('\n');
+  page = page.replace(/<style[^>]*>[\s\S]*?<\/style>/g, (css) => css.replace(/#uidView([^{},]*)/g, '#uidView$1,.catv$1').replace(/#uidPkGrid\{/g, '#uidPkGrid,.catv .pk-grid{'));
+  page = page.replace(uid[0].slice(0, uid[0].indexOf('>') + 1), (start) => views + '\n' + start);
+  return page.replace(/<\/body>(?![\s\S]*<\/body>)/, () => CAT_JS + '</body>');
 }
+const CAT_JS = `<script>
+(function(){
+function show(){
+ var open=null;document.querySelectorAll('main.catv').forEach(function(v){v.hidden=location.hash!=='#'+v.id;if(!v.hidden)open=v});
+ if(open){document.getElementById('homeView').hidden=true;var f=document.querySelector('footer');if(f)f.hidden=true;window.scrollTo(0,0)}
+}
+window.addEventListener('hashchange',show);show();
+document.querySelectorAll('[data-cat]').forEach(function(a){a.addEventListener('click',function(e){e.preventDefault();location.hash=a.dataset.cat})});
+document.querySelectorAll('main.catv').forEach(function(v){
+ var inp=v.querySelector('input');
+ inp.addEventListener('input',function(){inp.value=inp.value.replace(/\\D/g,'')});
+ document.getElementById(v.id+'-Back').onclick=function(){location.hash=''};
+ v.addEventListener('click',function(e){
+  var pk=e.target.closest('.pk'),po=e.target.closest('.po');
+  if(pk){v.querySelectorAll('.pk').forEach(function(x){x.classList.toggle('on',x===pk)});document.getElementById(v.id+'-Need').textContent=pk.dataset.price}
+  if(po)v.querySelectorAll('.po').forEach(function(x){x.classList.toggle('on',x===po)});
+ });
+});
+})();
+</script>`;
 
 const CREDIT = '<a href="/developer" style="display:flex;flex-direction:column;align-items:center;gap:6px;margin:10px 0 90px;text-decoration:none;color:inherit;font-size:13px"><span>Developed by <b style="color:#1cc363">Team VELTRIX</b></span></a>';
 
@@ -1166,7 +1199,7 @@ export default {
     let page = homePage().replace('</footer>', () => CREDIT + '</footer>');
     const cats = await getCats(env);
     page = placeCats(page, cats, await getLayout(env));
-    if (cats.length) { const at = page.indexOf('</main>', page.indexOf('id="homeView"')); page = page.slice(0, at) + catPanels(cats) + page.slice(at); }
+    page = catViews(page, cats);
     const pay = await getPay(env);
     if (gatewayOn(env)) pay.gateway = 1;
     if (Object.values(pay).some(Boolean)) page = page.replace(/<\/body>(?![\s\S]*<\/body>)/, () => '<script>window.__PAY=' + JSON.stringify(pay) + ';window.__METHODS=' + JSON.stringify(PAYMENTS) + '</script>' + CHECKOUT + '</body>');
