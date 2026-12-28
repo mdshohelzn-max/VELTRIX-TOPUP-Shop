@@ -65,7 +65,7 @@ setInterval(function(){label();if(!back||!window.vxToken)return;var h=back;back=
  setTimeout(function(){if(location.hash!=='#account'&&location.hash!=='#login')return;location.hash=h;setTimeout(function(){bar.hidden=false;label()},100)},400)},300);
 window.addEventListener('hashchange',function(){if(location.hash!=='#login'&&location.hash!=='#account')back=null;bar.hidden=true;box.hidden=true});
 bar.onclick=function(){
- if(!window.vxToken){back=location.hash;bar.hidden=true;location.hash='login';return}
+ if(!window.vxToken){back=location.hash||'#';bar.hidden=true;location.hash='login';return}
  // the UID comes from the product page; the field shows only where a page has no UID box
  var page=document.querySelector('main#'+sel.view),i=page&&page.querySelector('input'),v=i?i.value.trim():'';
  if(i&&!/^\d{5,15}$/.test(v)){alert('আগে উপরে সঠিক গেম UID দিন');i.scrollIntoView({block:'center'});i.focus();return}

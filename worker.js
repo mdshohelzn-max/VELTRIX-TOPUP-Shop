@@ -389,8 +389,9 @@ async function saveCat(request, env) {
   } else {
     const name = String(b.name || '').trim().slice(0, 60);
     if (!name) throw new Error('ক্যাটাগরির নাম দিন');
-    if (!old && cats.length >= 20) throw new Error('সর্বোচ্চ ২০টি ক্যাটাগরি');
-    const cat = { id: old ? old.id : Date.now().toString(36), name, image: old ? old.image : '', packages: sanitizePackages(b.packages) };
+    if (!old && cats.length >= 60) throw new Error('সর্বোচ্চ ৬০টি সেকশন');
+    const group = String(b.group == null ? (old && old.group) || '' : b.group).trim().slice(0, 60);
+    const cat = { id: old ? old.id : Date.now().toString(36), name, group, image: old ? old.image : '', packages: sanitizePackages(b.packages) };
     if (b.dataUrl) {
       const m = /^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/=]+)$/.exec(String(b.dataUrl));
       const buf = m && fromB64(m[2]), ext = buf && detectImage(buf);
@@ -405,9 +406,78 @@ async function saveCat(request, env) {
   if (old && old.image && (b.remove || b.dataUrl)) await env.KV.delete('up:' + old.image);
   return json(200, { cats });
 }
-function catsHtml(cats) {
-  return '<style>.vxc{margin:12px 0;background:#fff;color:#10291b;border-radius:16px;border:1px solid #ddf9e9;padding:12px}.vxc summary{display:flex;align-items:center;gap:12px;font-weight:700;cursor:pointer}.vxc img{width:56px;height:56px;border-radius:12px;object-fit:cover}.vxc .pk{display:flex;justify-content:space-between;gap:10px;width:100%;margin-top:8px}</style><section>' +
-    cats.map((c) => '<details class="vxc" data-view="cat-' + esc(c.id) + '"><summary>' + (c.image ? '<img src="/uploads/' + esc(c.image) + '" alt="">' : '') + esc(c.name) + '</summary>' + packagesHtml(c.packages) + '</details>').join('') + '</section>';
+// Categories added in the Web Editor show as cards beside UID Checker; tapping one opens its packages below
+function catCards(cats) {
+  return cats.map((c) => '<a class="card" role="button" tabindex="0" data-cat="cat-' + esc(c.id) + '"><div class="thumb"><img src="' + (c.image ? '/uploads/' + esc(c.image) : '/main-logo.jpg') + '" alt="" style="object-fit:' + (c.image ? 'cover' : 'contain') + ';width:100%;height:100%"></div><p>' + esc(c.name) + '</p></a>').join('');
+}
+// Categories and Sections shown on the home page, including what the Web Editor added or removed
+const getLayout = async (env) => Object.assign({ added: [], removed: [] }, await env.KV.get('layout', 'json'));
+function placeCats(page, cats, layout) {
+  const home = () => page.indexOf('id="homeView"'), mainEnd = () => page.indexOf('</main>', home());
+  const heading = (title) => {
+    const want = esc(title).toUpperCase();
+    return [...page.slice(home(), mainEnd()).matchAll(/<div class="sec"><h2><em>([^<]*)<\/em><\/h2><\/div>/g)].find((m) => m[1].trim().toUpperCase() === want);
+  };
+  const span = (found) => {
+    const from = home() + found.index, next = page.indexOf('<div class="sec">', from + found[0].length);
+    return [from, next > -1 && next < mainEnd() ? next : mainEnd()];
+  };
+  const groups = new Map();
+  const group = (title) => {
+    const key = title.toUpperCase();
+    if (!groups.has(key)) groups.set(key, { title, list: [] });
+    return groups.get(key);
+  };
+  layout.added.forEach(group);
+  cats.forEach((c) => group(c.group || 'UID CHECKER').list.push(c));
+  groups.forEach((g) => {
+    const found = heading(g.title);
+    if (!found) { page = page.slice(0, mainEnd()) + '<div class="sec"><h2><em>' + esc(g.title) + '</em></h2></div>\n  <div class="grid">' + catCards(g.list) + '</div>\n' + page.slice(mainEnd()); return; }
+    const [from, to] = span(found), a = page.lastIndexOf('</a>', to), at = a > from ? a + 4 : page.indexOf('<div class="grid">', from) + 18;
+    page = page.slice(0, at) + catCards(g.list) + page.slice(at);
+  });
+  layout.removed.forEach((r) => {
+    if (r.key.startsWith('cat:')) {
+      const found = heading(r.key.slice(4));
+      if (found) { const [from, to] = span(found); page = page.slice(0, from) + page.slice(to); }
+    } else {
+      const attr = r.key.startsWith('open:') ? 'data-open="' + r.key.slice(5) + '"' : 'data-cat="' + r.key.slice(4) + '"';
+      page = page.replace(new RegExp('<a class="card"[^>]*' + attr.replace(/[^\w="-]/g, '') + '[\\s\\S]*?</a>'), '');
+    }
+  });
+  return page;
+}
+function homeTree(page) {
+  const from = page.indexOf('id="homeView"');
+  return page.slice(from, page.indexOf('</main>', from)).split('<div class="sec"><h2><em>').slice(1).map((block) => ({
+    title: unesc(block.slice(0, block.indexOf('<')).trim()),
+    sections: [...block.matchAll(/<a class="card"[^>]*data-(open|cat)="([^"]+)"[\s\S]*?<p>([\s\S]*?)<\/p>/g)].map((m) => {
+      const product = m[1] === 'open' ? (PRODUCTS.find((x) => x.hash === m[2]) || {}).key : null;
+      return { ref: m[1] + ':' + m[2], id: m[1] === 'cat' ? m[2].slice(4) : null, product: product || null, name: unesc(stripTags(m[3]).trim()) };
+    })
+  }));
+}
+async function adminLayout(request, env) {
+  const layout = await getLayout(env);
+  if (request.method === 'POST') {
+    const b = await readJson(request, 2048), name = String(b.name || '').replace(/[<>]/g, '').trim().slice(0, 60), key = String(b.key || '').slice(0, 80);
+    if (b.action === 'add' && name) {
+      layout.added = layout.added.filter((x) => x.toUpperCase() !== name.toUpperCase()).concat(name).slice(-30);
+      layout.removed = layout.removed.filter((r) => r.key.toUpperCase() !== ('cat:' + name).toUpperCase());
+    } else if (b.action === 'remove' && /^(cat|open):/.test(key)) {
+      layout.removed = layout.removed.filter((r) => r.key !== key).concat({ key, label: String(b.label || key).slice(0, 90) }).slice(-60);
+    } else if (b.action === 'restore') layout.removed = layout.removed.filter((r) => r.key !== key);
+    else return json(400, { error: 'ভুল অনুরোধ' });
+    await env.KV.put('layout', JSON.stringify(layout));
+    await logAction(env, 'Layout: ' + b.action);
+  }
+  return json(200, { categories: homeTree(placeCats(homePage(), await getCats(env), layout)), removed: layout.removed });
+}
+
+function catPanels(cats) {
+  return '<style>.vxc{margin:14px 0;background:#fff;color:#10291b;border-radius:16px;border:1px solid #ddf9e9;padding:12px}.vxc .pk{display:flex;justify-content:space-between;gap:10px;width:100%;margin-top:8px}</style>' +
+    cats.map((c) => '<div class="vxc" data-view="cat-' + esc(c.id) + '" hidden><b>' + esc(c.name) + '</b>' + packagesHtml(c.packages) + '</div>').join('') +
+    '<script>document.addEventListener("click",function(e){var a=e.target.closest("[data-cat]");if(!a)return;document.querySelectorAll(".vxc").forEach(function(v){v.hidden=v.dataset.view!==a.dataset.cat;if(!v.hidden)v.scrollIntoView({block:"nearest",behavior:"smooth"})});var b=document.getElementById("vx-bar");if(b)b.hidden=true})</script>';
 }
 
 const CREDIT = '<a href="/developer" style="display:flex;flex-direction:column;align-items:center;gap:6px;margin:10px 0 90px;text-decoration:none;color:inherit;font-size:13px"><span>Developed by <b style="color:#1cc363">Team VELTRIX</b></span></a>';
@@ -839,6 +909,7 @@ async function handleApi(request, env, pathname) {
     if (!(await isAuthed(request, env))) return json(401, { error: 'লগইন করুন' });
 
     if (pathname === '/api/admin/balance') return await adminBalance(request, env);
+    if (pathname === '/api/admin/layout') return await adminLayout(request, env);
     if (pathname === '/api/admin/edits') return await adminEdits(request, env);
     if (pathname === '/api/admin/code') return await adminCode(request, env);
     if (pathname === '/api/admin/users') return await adminUsers(request, env);
@@ -1094,10 +1165,8 @@ export default {
     if (shop.maintenance) return new Response('<!DOCTYPE html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>VELTRIX TOPUP Shop</title><body style="margin:0;min-height:100vh;display:grid;place-items:center;text-align:center;background:#0d341e;color:#fff;font-family:sans-serif;padding:20px"><div><h1>VELTRIX TOPUP Shop 💎</h1><p>' + esc(shop.message || 'সাইট রক্ষণাবেক্ষণে আছে। একটু পরে আবার আসুন।') + '</p></div>', { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
     let page = homePage().replace('</footer>', () => CREDIT + '</footer>');
     const cats = await getCats(env);
-    if (cats.length) {
-      const at = page.indexOf('</main>', page.indexOf('id="homeView"'));
-      page = page.slice(0, at) + catsHtml(cats) + page.slice(at);
-    }
+    page = placeCats(page, cats, await getLayout(env));
+    if (cats.length) { const at = page.indexOf('</main>', page.indexOf('id="homeView"')); page = page.slice(0, at) + catPanels(cats) + page.slice(at); }
     const pay = await getPay(env);
     if (gatewayOn(env)) pay.gateway = 1;
     if (Object.values(pay).some(Boolean)) page = page.replace(/<\/body>(?![\s\S]*<\/body>)/, () => '<script>window.__PAY=' + JSON.stringify(pay) + ';window.__METHODS=' + JSON.stringify(PAYMENTS) + '</script>' + CHECKOUT + '</body>');

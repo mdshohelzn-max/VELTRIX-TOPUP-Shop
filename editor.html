@@ -42,20 +42,58 @@ function api(p,body){return fetch('/api/admin/'+p,{method:body?'POST':'GET',head
 function sheet(title){var s=document.createElement('div');s.id='ed-sheet';s.style.cssText='position:fixed;inset:0;z-index:2147483647;background:#f3faf6;color:#10291b;display:flex;flex-direction:column';var h=document.createElement('div');h.style.cssText='display:flex;justify-content:space-between;align-items:center;padding:8px 12px;background:#10291b;color:#fff;font-weight:700';h.textContent=title;btn('Done',h,function(){location.reload()});s.appendChild(h);document.body.appendChild(s);return s}
 function shop(){var f=document.createElement('iframe');f.src='/admin'+location.hash;f.title='Prices, banners and logo';f.style.cssText='flex:1;width:100%;border:0';sheet('Pencil চেপে বদলান').appendChild(f)}
 function field(tag,parent){var i=document.createElement(tag);i.style.cssText='font-size:16px;padding:9px;border:1px solid #cce0d4;border-radius:8px;width:100%;box-sizing:border-box';parent.appendChild(i);return i}
-function categories(){var box=document.createElement('div');box.style.cssText='flex:1;overflow:auto;padding:12px;display:grid;gap:14px;align-content:start';sheet('Categories').appendChild(box);
- api('cats').then(function(j){[null].concat(j.cats).forEach(function(cat){
-  var c=document.createElement('div');c.style.cssText='background:#fff;border-radius:12px;padding:12px;display:grid;gap:8px';box.appendChild(c);
-  var h=document.createElement('b');h.textContent=cat?cat.name:'Add category';c.appendChild(h);
-  var n=field('input',c);n.placeholder='Category name';n.value=cat?cat.name:'';
-  var p=field('textarea',c);p.rows=4;p.placeholder='প্রতি লাইনে: name = price\n100 Diamond = 85';p.value=cat?cat.packages.map(function(x){return x.label+' = '+x.price}).join('\n'):'';
-  var pic=field('input',c);pic.type='file';pic.accept='image/png,image/jpeg,image/webp';
-  btn('Save',c,function(){var list=p.value.split('\n').filter(function(l){return l.trim()}).map(function(l){var i=l.lastIndexOf('='),s=l.slice(0,i).trim();return{label:s,name:s,price:i<0?NaN:l.slice(i+1).trim()||NaN}});
-   function send(url){api('cat',{id:cat&&cat.id,name:n.value,packages:list,dataUrl:url}).then(function(){box.parentNode.remove();categories()})}
-   if(!pic.files[0])return send();var r=new FileReader();r.onload=function(){send(r.result)};r.readAsDataURL(pic.files[0])});
-  if(cat)btn('Delete',c,function(){if(confirm('Delete '+cat.name+'?'))api('cat',{id:cat.id,remove:true}).then(function(){box.parentNode.remove();categories()})});
- })})}
+// Category (heading) > Section (card) > Package manager
+var opened={};
+function categories(){var old=document.getElementById('ed-sheet'),top=old?old.querySelector('#ed-box').scrollTop:0;
+ Promise.all([api('layout'),api('cats'),api('config')]).then(function(r){
+ var L=r[0],custom=r[1].cats,built=r[2].products;if(old)old.remove();else if(document.getElementById('ed-sheet'))return;
+ if(!document.getElementById('ed-hide')){var st=document.head.appendChild(document.createElement('style'));st.id='ed-hide';st.textContent='#ed-box [hidden]{display:none!important}'}
+ var box=document.createElement('div');box.id='ed-box';box.style.cssText='flex:1;overflow:auto;padding:12px;display:grid;gap:14px;align-content:start';sheet('Category / Section').appendChild(box);
+ function el(tag,parent,text,css){var e=document.createElement(tag);if(text)e.textContent=text;if(css)e.style.cssText=css;parent.appendChild(e);return e}
+ function card(){return el('div',box,'','background:#fff;border-radius:12px;padding:12px;display:grid;gap:8px')}
+ function red(label,parent,fn){var b=btn(label,parent,fn);b.style.color='#b42318';return b}
+ function layout(body){api('layout',body).then(categories)}
+ function rows(parent,list,button,save){
+  var wrap=el('div',parent,'','display:grid;gap:6px'),items=[];
+  function add(p){var row=el('div',wrap,'','display:grid;grid-template-columns:1fr 90px auto;gap:6px'),n=field('input',row),v=field('input',row),it={p:p,n:n,v:v};
+   n.placeholder='Package নাম';n.value=p?p.label:'';v.placeholder='দাম';v.type='number';v.min=0;v.value=p?p.price:'';items.push(it);
+   red('✕',row,function(){items.splice(items.indexOf(it),1);row.remove()}).title='Delete package'}
+  (list.length?list:[null]).forEach(add);
+  btn('+ Add Package',parent,function(){add(null)});
+  btn(button,parent,function(){
+   var out=items.filter(function(i){return i.n.value.trim()||i.v.value}).map(function(i){var label=i.n.value.trim();return{label:label,name:i.p&&i.p.label===label?i.p.name:label,price:i.v.value===''?NaN:Number(i.v.value)}});
+   if(!out.length||out.some(function(p){return!p.label||isNaN(p.price)}))return alert('প্রতিটা Package এর নাম ও দাম দিন');save(out)})}
+
+ var top1=card();el('b',top1,'নতুন Category');var cn=field('input',top1);cn.placeholder='Category-র নাম';
+ btn('+ Add Category',top1,function(){if(!cn.value.trim())return alert('Category-র নাম দিন');layout({action:'add',name:cn.value.trim()})});
+
+ L.categories.forEach(function(C){
+  var c=card(),head=el('div',c,'','display:flex;justify-content:space-between;align-items:center;gap:8px');el('b',head,C.title,'font-size:18px;color:#12804a');
+  red('Delete Category',head,function(){if(confirm(C.title+' Category ও তার সব Section সাইট থেকে সরাবেন?'))layout({action:'remove',key:'cat:'+C.title,label:'Category: '+C.title})});
+  C.sections.forEach(function(S){
+   var s=el('div',c,'','border:1px solid #cce0d4;border-radius:10px;padding:8px;display:grid;gap:6px'),line=el('div',s,'','display:flex;gap:6px;align-items:center;flex-wrap:wrap');el('b',line,S.name,'flex:1');
+   var mine=custom.filter(function(x){return x.id===S.id})[0],base=built.filter(function(x){return x.key===S.product})[0],list=mine?mine.packages:base&&base.hasGrid?base.packages:null;
+   if(list)btn('Packages ('+list.length+')',line,function(){opened[S.ref]=!opened[S.ref];body.hidden=!opened[S.ref]});
+   red('Delete Section',line,function(){
+    if(mine){if(confirm(S.name+' একেবারে মুছবেন? এটা আর ফেরত আসবে না।'))api('cat',{id:mine.id,remove:true}).then(categories)}
+    else if(confirm(S.name+' সাইট থেকে সরাবেন?'))layout({action:'remove',key:S.ref,label:'Section: '+S.name})});
+   var body=el('div',s,'','display:grid;gap:6px');body.hidden=!opened[S.ref];
+   if(list)rows(body,list,'Save Packages',function(out){
+    (mine?api('cat',{id:mine.id,name:mine.name,group:mine.group,packages:out}):api('product',{key:base.key,patch:{packages:out}})).then(function(){alert('Save হয়েছে');categories()})});
+  });
+  var form=el('div',c,'','display:grid;gap:6px;border-top:1px dashed #cce0d4;padding-top:8px');form.hidden=true;
+  btn('+ Add Section',c,function(){form.hidden=!form.hidden});
+  var n=field('input',form);n.placeholder='Section (card) এর নাম';el('small',form,'চৌকো ছবি দিন (যেমন 500×500)');
+  var pic=field('input',form);pic.type='file';pic.accept='image/png,image/jpeg,image/webp';
+  rows(form,[],'Save Section',function(out){if(!n.value.trim())return alert('Section এর নাম দিন');
+   function send(url){api('cat',{name:n.value.trim(),group:C.title,packages:out,dataUrl:url}).then(categories)}
+   if(!pic.files[0])return send();var f=new FileReader();f.onload=function(){send(f.result)};f.readAsDataURL(pic.files[0])});
+ });
+ if(L.removed.length){var back=card();el('b',back,'সরানো জিনিস (ফেরত আনা যাবে)');L.removed.forEach(function(x){btn('Restore '+x.label,back,function(){layout({action:'restore',key:x.key})})})}
+ box.scrollTop=top;
+})}
 btn('Prices / Banners / Logo',bar,shop);
-btn('Categories',bar,categories);
+btn('Category / Section',bar,categories);
 btn('Dashboard',bar,function(){location.href='/dashboard'});
 btn('Undo last',bar,function(){save({type:'undo'})});
 btn('Reset all',bar,function(){if(confirm('Remove every change?'))save({type:'reset'})});
